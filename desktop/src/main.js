@@ -38,6 +38,12 @@ const tvRemote = require('./lib/tvRemote');
 const { pickNext, controlVideo } = require('./lib/tvNav');
 const BRAND = require('./branding');
 
+// Serveur de synchronisation du suivi entre appareils ; vide = fonctionnalité absente.
+function syncEndpoint() {
+  const value = process.env.MEWFLIX_SYNC_URL != null ? process.env.MEWFLIX_SYNC_URL : BRAND.SYNC_ENDPOINT;
+  return String(value || '').trim();
+}
+
 const APP_ID = BRAND.APP_ID;
 const APP_NAME = BRAND.APP_NAME;
 const IS_DEV = !app.isPackaged || process.argv.includes('--dev');
@@ -205,6 +211,7 @@ function bootstrap() {
         swiftfluxSource: config.swiftfluxSource,
         themeCss,
         brandIconUrl,
+        deviceSync: syncEndpoint() ? { endpoint: syncEndpoint(), deviceName: process.platform === 'darwin' ? 'Mac' : 'PC' } : null,
       });
       tvInjectionCode = tvMode ? buildTvInjection(brandIconUrl) : '';
       console.log(`[movix] thème ${themeCss ? `appliqué (${(themeCss.length / 1024).toFixed(0)} Ko)` : 'du site'}`);

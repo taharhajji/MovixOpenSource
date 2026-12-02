@@ -944,6 +944,7 @@
         actions.appendChild(autoBtn);
         actions.appendChild(el('button', { class: 'tv-btn', 'data-f': true, 'data-fk': 'exit', text: 'Quitter le mode TV', on: { click: function () { if (bridge) bridge.exit(); } } }));
       }
+      if (window.__mewflixSync) actions.appendChild(el('button', { class: 'tv-btn', 'data-f': true, 'data-fk': 'devices', text: 'Mes appareils : partager le suivi', on: { click: showDevices } }));
       actions.appendChild(el('button', { class: 'tv-btn' + (STANDALONE ? ' primary' : ''), 'data-f': true, 'data-fk': 'quit', text: 'Fermer ' + APP, on: { click: function () { if (bridge) bridge.quit(); } } }));
       if (bridge) {
         bridge.info().then(function (data) {
@@ -999,6 +1000,109 @@
       if (data.qr) qr.src = data.qr;
       address.textContent = data.remoteUrl || 'télécommande indisponible';
     }).catch(function () { address.textContent = 'télécommande indisponible'; });
+  }
+  // ---- Suivi partagé entre appareils (injection/device-sync.js) ----------------
+  var SYNC_ERRORS = {
+    invalid_code: 'Code incorrect ou expiré.',
+    too_many_requests: 'Trop d’essais. Réessaie dans quelques minutes.',
+    too_many_devices: 'Ce groupe a déjà 10 appareils.',
+  };
+  function syncMessage(error) { return SYNC_ERRORS[error && error.code] || 'Connexion impossible. Réessaie.'; }
+  function syncDialog(title, lines, buttons) {
+    var body = el('div', { style: 'min-width:70vh' }, [el('h2', { text: title })].concat(lines).concat([
+      el('div', { class: 'tv-actions', style: 'flex-wrap:wrap' }, buttons),
+    ]));
+    openLayer(el('div', { class: 'tv-layer' }, [el('div', { class: 'tv-dialog' }, [body])]));
+    return body;
+  }
+  function showDevices(note) {
+    var sync = window.__mewflixSync;
+    if (!sync) return;
+    var paired = sync.isPaired();
+    var list = el('ol');
+    var info = el('div', { class: 'tv-note', style: 'margin-top:0', text: typeof note === 'string' ? note : '' });
+    var buttons = [
+      el('button', { class: 'tv-btn primary', 'data-f': true, text: 'Afficher un code', on: { click: showSyncCode } }),
+      el('button', { class: 'tv-btn', 'data-f': true, text: 'Saisir un code', on: { click: enterSyncCode } }),
+    ];
+    if (paired) buttons.push(el('button', { class: 'tv-btn', 'data-f': true, text: 'Ne plus synchroniser', on: { click: function () {
+      sync.leave().then(function () { showDevices('Cet appareil n’est plus synchronisé. Ton suivi reste dessus.'); });
+    } } }));
+    buttons.push(el('button', { class: 'tv-btn', 'data-f': true, text: 'Fermer', on: { click: closeLayer } }));
+    syncDialog('Mes appareils', [
+      el('div', { class: 'tv-note', style: 'margin-top:0', text: paired
+        ? 'Ta reprise de lecture et tes titres vus sont partagés entre ces appareils :'
+        : 'Relie tes appareils pour retrouver ta reprise de lecture partout. Aucun compte à créer.' }),
+      paired ? list : null, info,
+    ], buttons);
+    if (!paired) return;
+    sync.devices().then(function (devices) {
+      devices.forEach(function (device) { list.appendChild(el('li', { text: device.name + (device.current ? ' (cet appareil)' : '') })); });
+    }).catch(function (error) {
+      if (!list.isConnected) return;
+      if (!sync.isPaired()) showDevices('Cet appareil a été retiré depuis un autre.');
+      else info.textContent = syncMessage(error);
+    });
+  }
+  function showSyncCode() {
+    var sync = window.__mewflixSync;
+    var code = el('div', { style: 'font-size:11vh;font-weight:800;letter-spacing:1.2vh;margin:1vh 0 2vh', text: '······' });
+    var info = el('div', { class: 'tv-note', style: 'margin-top:0', text: 'Création du code…' });
+    syncDialog('Relier un autre appareil', [
+      el('div', { class: 'tv-note', style: 'margin-top:0', text: 'Sur l’autre appareil, ouvre ' + APP + ', puis « Mes appareils » et « Saisir un code » :' }),
+      code, info,
+    ], [el('button', { class: 'tv-btn primary', 'data-f': true, text: 'Retour', on: { click: function () { showDevices(); } } })]);
+    sync.createCode().then(function (result) {
+      if (!code.isConnected) return;
+      code.textContent = result.code.slice(0, 3) + ' ' + result.code.slice(3);
+      info.textContent = 'Valable 10 minutes, une seule fois.';
+      // Nombre d'appareils relevé tout de suite : dès qu'il augmente, l'appairage a réussi.
+      var known = -1;
+      var watch = 0;
+      function check() {
+        if (!code.isConnected) { clearInterval(watch); return; }
+        if (Date.now() > result.expiresAt) { clearInterval(watch); info.textContent = 'Code expiré. Reviens en arrière pour en afficher un nouveau.'; return; }
+        sync.devices().then(function (devices) {
+          if (!code.isConnected) return;
+          if (known === -1) { known = devices.length; return; }
+          if (devices.length > known) { clearInterval(watch); showDevices('Appareil relié. Le suivi se synchronise.'); }
+        }).catch(function () { /* nouvel essai au prochain passage */ });
+      }
+      watch = setInterval(check, 4000);
+      check();
+    }).catch(function (error) { if (code.isConnected) showDevices(syncMessage(error)); });
+  }
+  function enterSyncCode() {
+    var sync = window.__mewflixSync;
+    var typed = '';
+    var busy = false;
+    var box = el('div', { style: 'font-size:9vh;font-weight:800;letter-spacing:1.2vh;margin:1vh 0 2vh;min-height:11vh', text: '······' });
+    var info = el('div', { class: 'tv-note', style: 'margin-top:0', text: 'Recopie le code affiché sur l’autre appareil.' });
+    function show() { box.textContent = (typed + '······').slice(0, 6).replace(/^(.{3})/, '$1 '); }
+    function submit() {
+      if (busy || typed.length !== 6) return;
+      busy = true;
+      info.textContent = 'Connexion…';
+      sync.join(typed).then(function () {
+        if (box.isConnected) showDevices('Appareil relié. Le suivi se synchronise.');
+      }).catch(function (error) {
+        if (!box.isConnected) return;
+        busy = false; typed = ''; show();
+        info.textContent = syncMessage(error);
+      });
+    }
+    var keys = el('div', { class: 'tv-keys' });
+    // Mêmes caractères que les codes du serveur (sans I, O, 0, 1).
+    'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'.split('').forEach(function (letter) {
+      keys.appendChild(el('button', { class: 'tv-key', 'data-f': true, text: letter, on: { click: function () {
+        if (busy || typed.length >= 6) return;
+        typed += letter; show();
+        if (typed.length === 6) submit();
+      } } }));
+    });
+    keys.appendChild(el('button', { class: 'tv-key wide', 'data-f': true, text: 'Effacer', on: { click: function () { if (!busy) { typed = typed.slice(0, -1); show(); } } } }));
+    keys.appendChild(el('button', { class: 'tv-key wide', 'data-f': true, text: 'Retour', on: { click: function () { showDevices(); } } }));
+    syncDialog('Saisir un code', [box, info, keys], []);
   }
   function openChannel(channel) {
     var holder = el('div', { class: 'tv-live' });

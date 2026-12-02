@@ -25,6 +25,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB = resolve(__dirname, '..');
 const ROOT = resolve(WEB, '..');
 const BRAND = require(join(ROOT, 'desktop', 'src', 'branding.js'));
+const SYNC_ENDPOINT = process.env.MEWFLIX_SYNC_URL ?? BRAND.SYNC_ENDPOINT;
 const { buildSiteTweaks, EMBED_SOURCE_IDS } = require(join(ROOT, 'desktop', 'src', 'injection', 'site-tweaks.js'));
 const { SAFE_EXTERNAL_HOSTS } = require(join(ROOT, 'desktop', 'src', 'lib', 'navigationPolicy.js'));
 
@@ -205,6 +206,8 @@ const tweaks = buildSiteTweaks({
   // explicite (porte « pas de source sans publicité »), comme dans l'app de bureau.
   sandboxEmbeds: false,
   brandIconUrl: '/mewflix-icon-192.png',
+  // Suivi partagé avec les apps (bouton « Mes appareils » sur Paramètres et Profil).
+  deviceSync: SYNC_ENDPOINT ? { endpoint: SYNC_ENDPOINT, deviceName: 'Navigateur', describePlatform: true } : null,
 });
 const tweaksTag = `<script id="mewflix-site-tweaks">${tweaks.replace(/<\/script/gi, '<\\/script')}</script>`;
 if (!/<script id="mewflix-site-tweaks">/.test(html)) {

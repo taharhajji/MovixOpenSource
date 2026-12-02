@@ -39,6 +39,8 @@ const userscriptSource = readFileSync(join(root, 'userscript', 'movix.user.js'),
 // de bureau la bloque par ses listes de filtres, que le WebView n'a pas).
 const EXTRA_AD_HOSTS = ['musikazblai.org'];
 
+const SYNC_ENDPOINT = process.env.MEWFLIX_SYNC_URL ?? BRAND.SYNC_ENDPOINT;
+
 const tvConfig = {
   appName: BRAND.APP_NAME,
   accent: BRAND.ACCENT,
@@ -63,6 +65,8 @@ const extension = buildInjectedJavaScript({
   swiftfluxSource: 'off',
   themeCss,
   brandIconUrl: icon,
+  // Suivi partagé avec les autres appareils (écran dans Réglages, tv-app.js).
+  deviceSync: SYNC_ENDPOINT ? { endpoint: SYNC_ENDPOINT, deviceName: 'Android TV' } : null,
 });
 
 const frameScript = `/* MEWFLIX Android TV ${version} — généré par android-tv/scripts/build-assets.mjs, ne pas modifier. */

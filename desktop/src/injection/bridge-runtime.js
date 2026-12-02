@@ -14,7 +14,7 @@
 
 const { buildSiteTweaks } = require('./site-tweaks');
 
-function buildBridgeRuntime({ version, appName = 'MEWFLIX', accent = '#dbe6f6', hideSiteBranding = false, localVip = false, swiftfluxSource = 'keep', themeCss = '', brandIconUrl = '' }) {
+function buildBridgeRuntime({ version, appName = 'MEWFLIX', accent = '#dbe6f6', hideSiteBranding = false, localVip = false, swiftfluxSource = 'keep', themeCss = '', brandIconUrl = '', deviceSync = null }) {
   // Retouches de site partagées avec l'app mobile. Le popup pub suit l'état du
   // blocage des pubs, lu sur le pont natif au chargement de la page.
   const siteTweaks = buildSiteTweaks({
@@ -33,6 +33,7 @@ function buildBridgeRuntime({ version, appName = 'MEWFLIX', accent = '#dbe6f6', 
     sandboxEmbeds: false,
     // Pas de compte du site dans l'app : profil MEWFLIX avec un pseudo local.
     localProfile: true,
+    deviceSync,
   });
   return `
 (function() {
@@ -287,8 +288,8 @@ ${siteTweaks}
 /**
  * Assemble le script complet : pont GM puis userscript.
  */
-function buildInjectedJavaScript({ version, userscriptSource, appName, accent, hideSiteBranding, localVip, swiftfluxSource, themeCss, brandIconUrl }) {
-  return `${buildBridgeRuntime({ version, appName, accent, hideSiteBranding, localVip, swiftfluxSource, themeCss, brandIconUrl })}
+function buildInjectedJavaScript({ version, userscriptSource, appName, accent, hideSiteBranding, localVip, swiftfluxSource, themeCss, brandIconUrl, deviceSync }) {
+  return `${buildBridgeRuntime({ version, appName, accent, hideSiteBranding, localVip, swiftfluxSource, themeCss, brandIconUrl, deviceSync })}
 
 // --- Userscript Movix ---
 (function() {

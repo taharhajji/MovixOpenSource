@@ -110,3 +110,6 @@ API/Mainapi/exportscripts/
 keystore.properties
 signing.properties
 release-signing.properties
+
+# Serveur de synchronisation (sync/) : état local de wrangler
+sync/.wrangler/

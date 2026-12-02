@@ -1,0 +1,1 @@
+{"name":"mewflix-sync","private":true,"type":"module","scripts":{"dev":"wrangler dev --local --port 8799","test":"node --test test/sync.test.js"},"devDependencies":{"wrangler":"^4.170.0"}}

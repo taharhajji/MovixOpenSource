@@ -1,0 +1,7 @@
+{
+  "name": "mewflix-sync",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-01",
+  "durable_objects": { "bindings": [{ "name": "SYNC", "class_name": "SyncStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncStore"] }]
+}

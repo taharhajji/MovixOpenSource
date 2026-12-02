@@ -19,6 +19,8 @@
  * sauf ce que `adPopupAutoExpr` référence).
  */
 
+const { buildDeviceSync } = require('./device-sync');
+
 const DEFAULT_TOP_LEVEL_ORDER = [
   'nexus_hls', 'swiftflux', 'bravo', 'mp4', 'darkino',
   'fstream', 'omega', 'wiflix', 'j1f', 'swiftflow', 'viper', 'coflix',
@@ -1020,6 +1022,18 @@ function buildLocalProfile(storagePrefix, accent) {
       });
       row.appendChild(save);
       row.appendChild(settings);
+      // Suivi partagé entre appareils (device-sync.js), quand l'app l'embarque.
+      var devicesRow = null;
+      if (window.__mewflixSync && typeof window.__mewflixSync.open === 'function') {
+        devicesRow = document.createElement('div');
+        devicesRow.className = 'mp-row';
+        var devicesButton = document.createElement('button');
+        devicesButton.type = 'button';
+        devicesButton.className = 'mp-settings';
+        devicesButton.textContent = 'Mes appareils';
+        devicesButton.addEventListener('click', function() { closePanel(); window.__mewflixSync.open(); });
+        devicesRow.appendChild(devicesButton);
+      }
       var photoLabel = document.createElement('label');
       photoLabel.className = 'mp-photo-label';
       photoLabel.setAttribute('for', 'mewflix-flag-search');
@@ -1085,7 +1099,7 @@ function buildLocalProfile(storagePrefix, accent) {
         }
         fill();
       });
-      [title, hint, label, input, row, photoLabel, search, grid, done].forEach(function(node) { panel.appendChild(node); });
+      [title, hint, label, input, row, devicesRow, photoLabel, search, grid, done].forEach(function(node) { if (node) panel.appendChild(node); });
       var rect = button.getBoundingClientRect();
       panel.style.top = Math.round(rect.bottom + 8) + 'px';
       document.body.appendChild(panel);
@@ -1209,6 +1223,7 @@ function buildHeroPromoBlock() {
  *   pour les hôtes HLS qui refusent l'Origin du site (null = aucun)
  * @param {boolean} [options.localProfile]  profil MEWFLIX (pseudo local) à la place de la connexion du site
  * @param {boolean} [options.blockHeroPromos]  retire les diapos « publicité » du carrousel d'accueil
+ * @param {{endpoint: string, deviceName?: string, describePlatform?: boolean}|null} [options.deviceSync]  suivi partagé entre appareils (device-sync.js)
  * @returns {string} code JS à exécuter dans la page avant ses scripts
  */
 function buildSiteTweaks({
@@ -1229,6 +1244,7 @@ function buildSiteTweaks({
   themeCss = '',
   blockHeroPromos = true,
   localProfile = false,
+  deviceSync = null,
   sandboxExemptHosts = ['challenges.cloudflare.com', 'youtube.com', 'youtube-nocookie.com', 'player.vimeo.com', 'accounts.google.com', 'discord.com'],
 } = {}) {
   const parts = [];
@@ -1244,6 +1260,9 @@ function buildSiteTweaks({
   if (navShortcut && navShortcut.href) parts.push(buildNavShortcut(navShortcut));
   if (hideCommunityLinks) parts.push(buildCommunityLinksHiding());
   if (localProfile) parts.push(buildLocalProfile(storagePrefix, accent));
+  if (deviceSync && deviceSync.endpoint) {
+    parts.push(buildDeviceSync({ endpoint: deviceSync.endpoint, deviceName: deviceSync.deviceName, describePlatform: deviceSync.describePlatform === true, storagePrefix, appName, accent }));
+  }
   // Toujours inclus quand une expression est fournie, y compris 'false' : le
   // bloc restaure alors le réglage précédent s'il avait été forcé.
   if (adPopupAutoExpr != null) parts.push(buildAdPopupAuto(adPopupAutoExpr, storagePrefix));

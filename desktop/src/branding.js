@@ -29,4 +29,7 @@ module.exports = Object.freeze({
   // web/scripts/build.mjs) : catalogue de l'interface du mode TV.
   // Surchargeable par MOVIX_TMDB_KEY.
   TMDB_PUBLIC_KEY: 'f3d757824f08ea2cff45eb8f47ca3a1e',
+  // Serveur de synchronisation du suivi entre appareils (sync/, Worker Cloudflare).
+  // Surchargeable par MEWFLIX_SYNC_URL ; chaîne vide = fonctionnalité absente.
+  SYNC_ENDPOINT: 'https://mewflix-sync.mewflix.workers.dev',
 });
