@@ -1150,12 +1150,18 @@ function buildLocalProfile(storagePrefix, accent, webFlags) {
     }
     // Front du dépôt (site web MEWFLIX) : le bouton de profil du site n'y porte pas
     // encore l'attribut data-profile-trigger du site en ligne. On le retrouve par
-    // son avatar et on le marque, pour que le masquage et le placement s'appliquent.
+    // sa place dans l'en-tête (le conteneur du menu de profil, seul à porter un
+    // avatar rond) et on le marque, pour que le masquage et le placement
+    // s'appliquent. Aucun texte n'est lu : les libellés changent avec la langue.
     function markLegacyTrigger() {
-      var avatar = document.querySelector('header img[alt="Profile"]');
-      var node = avatar && avatar.closest ? avatar.closest('div.cursor-pointer.relative.shrink-0') : null;
-      if (node) node.setAttribute('data-profile-trigger', '');
-      return node;
+      var candidates = document.querySelectorAll('header div.cursor-pointer.relative.shrink-0');
+      for (var i = 0; i < candidates.length; i++) {
+        if (candidates[i].querySelector('img.rounded-full')) {
+          candidates[i].setAttribute('data-profile-trigger', '');
+          return candidates[i];
+        }
+      }
+      return null;
     }
     function place() {
       addStyle();
