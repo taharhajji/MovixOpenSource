@@ -124,5 +124,13 @@ jobs:
           notes="desktop/release/notes/${GITHUB_REF_NAME}.md"
           [ -f "$notes" ] || { echo "MEWFLIX ${GITHUB_REF_NAME#v}" > /tmp/notes.md; notes=/tmp/notes.md; }
           mapfile -t files < <(find out -type f)
-          gh release create "${GITHUB_REF_NAME}" "${files[@]}" \
-            --repo "${GITHUB_REPOSITORY}" --title "MEWFLIX ${GITHUB_REF_NAME#v}" --notes-file "$notes" --latest
+          # Tag créé depuis la page Releases de GitHub : la release existe déjà
+          # (à cocher « pre-release » en la créant), on la complète puis on la publie.
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" \
+              --title "MEWFLIX ${GITHUB_REF_NAME#v}" --notes-file "$notes" --draft=false --prerelease=false --latest
+          else
+            gh release create "${GITHUB_REF_NAME}" "${files[@]}" \
+              --repo "${GITHUB_REPOSITORY}" --title "MEWFLIX ${GITHUB_REF_NAME#v}" --notes-file "$notes" --latest
+          fi
