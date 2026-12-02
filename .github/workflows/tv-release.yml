@@ -1,0 +1,72 @@
+name: Android TV release
+
+# Publie l'appli Android TV. L'APK n'est PAS construit ici : la clé de signature
+# reste hors de GitHub. L'APK signé est fabriqué à part (android-tv/scripts/build-wsl.sh),
+# rangé dans android-tv/release/MEWFLIX-TV-<version>.apk et commité ; ce workflow
+# vérifie sa signature et sa version, puis l'attache à la release du tag
+# tv-v<version> et remplace le fichier du lien court (release tv-v1.0.0).
+# La release n'est jamais marquée « latest » : ce rang est réservé aux versions
+# ordinateur (mise à jour automatique d'Electron).
+on:
+  push:
+    tags:
+      - 'tv-v[0-9]*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Vérifier et publier l'APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Empreinte SHA-256 du certificat de signature de MEWFLIX TV (toutes les versions publiées).
+      EXPECTED_CERT: 13ade14870bfd1b87357bb21fe1dffade13b6055f61e12ac625fd497664c30a7
+      SHORT_LINK_TAG: tv-v1.0.0
+      SHORT_LINK_FILE: MEWFLIX-TV-1.0.0.apk
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Vérifier l'APK (présence, signature, version)
+        run: |
+          version="${GITHUB_REF_NAME#tv-v}"
+          apk="android-tv/release/MEWFLIX-TV-${version}.apk"
+          [ -f "$apk" ] || { echo "::error::APK absent du dépôt : $apk"; exit 1; }
+          tools="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+          cert="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [ "$cert" != "$EXPECTED_CERT" ]; then
+            echo "::error::signature inattendue ($cert) : cet APK ne s'installerait pas par-dessus les versions publiées"
+            exit 1
+          fi
+          badging="$("$tools/aapt2" dump badging "$apk" | head -1)"
+          echo "$badging"
+          echo "$badging" | grep -q "name='com.mewflix.tv'" || { echo "::error::mauvais paquet"; exit 1; }
+          echo "$badging" | grep -q "versionName='${version}'" || { echo "::error::l'APK n'est pas en version ${version}"; exit 1; }
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Publier la release de la version
+        run: |
+          notes="android-tv/release/notes/${GITHUB_REF_NAME}.md"
+          [ -f "$notes" ] || { echo "MEWFLIX TV ${VERSION}" > /tmp/notes.md; notes=/tmp/notes.md; }
+          title="MEWFLIX TV ${VERSION} (Android TV)"
+          # Tag créé depuis la page Releases (en pre-release) : on complète puis on publie.
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "$APK" --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" \
+              --title "$title" --notes-file "$notes" --draft=false --prerelease=false --latest=false
+          else
+            gh release create "${GITHUB_REF_NAME}" "$APK" --repo "${GITHUB_REPOSITORY}" \
+              --title "$title" --notes-file "$notes" --latest=false
+          fi
+
+      # Un lien court ne se modifie pas : il pointe sur ce fichier, remplacé à chaque version.
+      - name: Mettre à jour le fichier du lien d'installation
+        run: |
+          cp "$APK" "/tmp/${SHORT_LINK_FILE}"
+          gh release upload "${SHORT_LINK_TAG}" "/tmp/${SHORT_LINK_FILE}" --repo "${GITHUB_REPOSITORY}" --clobber

@@ -61,6 +61,12 @@ wsl -d Ubuntu -- bash /mnt/c/.../android-tv/scripts/build-wsl.sh debug
 `scripts/build-assets.mjs` génère `app/src/main/assets/` à partir de `desktop/src` et `userscript/` (non versionné).
 La version se change dans `app/build.gradle` (`versionCode` + `versionName`).
 
+**Publier une version** : ranger l'APK signé dans `release/MEWFLIX-TV-<version>.apk`, les notes dans
+`release/notes/tv-v<version>.md`, commiter, puis pousser le tag `tv-v<version>` (ou créer la release depuis la page
+GitHub, cochée « pre-release »). Le workflow [`tv-release.yml`](../.github/workflows/tv-release.yml) vérifie la
+signature et la version de l'APK, l'attache à la release et remplace le fichier du lien court. La clé ne va jamais
+sur GitHub : seul l'APK déjà signé y est déposé.
+
 **Clé de signature** : créée au premier build dans `~/.mewflix/` (WSL) et recopiée dans `C:\Users\<toi>\.mewflix\`.
 Elle n'est pas dans le dépôt et ne doit jamais y entrer. Si elle est perdue, plus aucune mise à jour ne s'installe
 par-dessus une version déjà distribuée (il faut désinstaller puis réinstaller).

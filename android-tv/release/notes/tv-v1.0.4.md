@@ -1,0 +1,1 @@
+Mes appareils : dans Réglages › « Mes appareils », relie ta télé à ton PC, ton Mac ou ton navigateur pour retrouver partout ta reprise de lecture et tes titres vus. Un appareil affiche un code à 6 caractères, l'autre le saisit (clavier à l'écran sur la télé). Aucun compte à créer. La mise à jour se propose toute seule sur les télés en 1.0.3.
