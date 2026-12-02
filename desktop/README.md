@@ -53,6 +53,20 @@ L'app agit donc sur l'**ordre des sources** du site (réglage « Sources », cl�
 
 Réglable par `--swiftflux=off`, `MOVIX_SWIFTFLUX=off` ou `"swiftfluxSource": "off"` dans `config.json`. Les vérifications Turnstile *invisibles* (commentaires, likes, Darkino) ne demandent rien à l'utilisateur et ne sont pas concernées.
 
+## Suivi partagé entre appareils (1.1.8)
+
+Profil MEWFLIX › « Mes appareils » (et Réglages en mode TV) : un appareil affiche un code à 6 caractères, l'autre le
+saisit, et les deux partagent ensuite la reprise de lecture, les positions et les titres vus. Sans compte ; chaque
+groupe d'appareils a son espace. Tant qu'un appareil n'est relié à rien, aucune requête ne part.
+
+- Moteur commun au bureau, à Android TV et au site web : [`src/injection/device-sync.js`](src/injection/device-sync.js),
+  branché par `buildSiteTweaks({ deviceSync })`. Serveur : [`sync/`](../sync/README.md) (Worker Cloudflare).
+- Adresse du serveur : `SYNC_ENDPOINT` de `src/branding.js`, surchargeable par `MEWFLIX_SYNC_URL` (vide = fonction absente).
+- Vérification dans l'app réelle : `MOVIX_SMOKE=1 MOVIX_SMOKE_SYNC=1 npx electron .` crée un groupe sur le serveur,
+  demande un code puis quitte le groupe.
+- Windows se construit par le workflow [`desktop-windows.yml`](../.github/workflows/desktop-windows.yml) au push du
+  tag `vX.Y.Z` : il attache l'installeur à la release (créée en brouillon avec les fichiers macOS et Linux) et la publie.
+
 ## macOS et iOS
 
 Voir [`apple/README.md`](../apple/README.md) : macOS est la même app Electron (`npm run build:mac` sur un Mac, ou le workflow `Desktop macOS`), iOS est l'app mobile React Native du dépôt habillée MEWFLIX (`apple/ios/apply-branding.mjs` + workflow `iOS MEWFLIX unsigned IPA`). Les retouches de site sont partagées via [`src/injection/site-tweaks.js`](src/injection/site-tweaks.js).

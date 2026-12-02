@@ -40,6 +40,8 @@ C'est la même chose que le [mode TV de l'appli de bureau](../desktop/README.md#
   (sources, sous-titres, réglages…), OK appuie, Retour revient à la vidéo. Même comportement dans le mode TV du bureau
   (`tv-app.js`, `playerMode`).
 - Pendant un chargement de page, l'écran « Chargement… » est affiché et les touches sont ignorées.
+- **Suivi partagé (1.0.4)** : Réglages › « Mes appareils » relie la télé aux autres appareils par un code à 6 caractères
+  (affiché, ou saisi au clavier à l'écran). Même moteur que le bureau (`desktop/src/injection/device-sync.js`).
 - Si un miroir ne répond pas, le suivant de `mirrors.txt` est essayé ; faute de réseau, écran « Connexion impossible »
   (OK pour réessayer).
 

@@ -1,0 +1,77 @@
+name: Desktop Windows
+
+# Fabrique l'installeur Windows de MEWFLIX (desktop/) sur une vraie machine
+# Windows et l'attache à la release GitHub du tag. Les versions macOS et Linux
+# se construisent sous Linux (desktop/scripts/build-*-wsl.sh) et sont attachées
+# à la même release, créée en brouillon avant de pousser le tag : ce workflow
+# la publie une fois les fichiers Windows en place, pour que la mise à jour
+# automatique ne voie jamais une release incomplète.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag de la release à compléter (ex. v1.1.8)
+        required: true
+  push:
+    tags:
+      - 'v[0-9]*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Installeur Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Vérifier que la version de l'app est celle du tag
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${TAG}" ]; then
+            echo "::error::desktop/package.json est en ${version}, le tag est ${TAG}"
+            exit 1
+          fi
+
+      - name: Installer les dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Tests
+        run: |
+          npm run sync:userscript
+          npm test
+
+      - name: Construire l'installeur et la version portable
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Attacher les fichiers à la release
+        run: |
+          ls -la dist
+          gh release upload "${TAG}" \
+            dist/MEWFLIX-Setup-*.exe \
+            dist/MEWFLIX-Setup-*.exe.blockmap \
+            dist/MEWFLIX-*-portable.exe \
+            dist/latest.yml \
+            --repo "${GITHUB_REPOSITORY}" --clobber
+
+      - name: Publier la release
+        run: gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest

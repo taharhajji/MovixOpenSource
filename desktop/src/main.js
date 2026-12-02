@@ -1346,6 +1346,26 @@ function bootstrap() {
       result.adBlock = adBlocker.summary();
       result.windowTitle = mainWindow ? mainWindow.getTitle() : null;
     }
+    // Suivi partagé (MOVIX_SMOKE_SYNC=1) : depuis la page du site, crée un groupe
+    // sur le vrai serveur, demande un code, puis quitte le groupe (effacé côté serveur).
+    if (result && process.env.MOVIX_SMOKE_SYNC) {
+      try {
+        result.sync = await wc.executeJavaScript(`(async function() {
+          var sync = window.__mewflixSync;
+          if (!sync) return 'absent';
+          if (sync.isPaired()) return 'déjà relié';
+          try {
+            var created = await sync.createCode();
+            var devices = await sync.devices();
+            await sync.leave();
+            return /^[A-Z2-9]{6}$/.test(created.code) && devices.length === 1 && !sync.isPaired() ? 'ok (' + devices[0].name + ')' : 'réponse inattendue';
+          } catch (e) { return 'erreur ' + (e && (e.code || e.message)); }
+        })()`, true);
+      } catch (err) {
+        result.sync = `erreur ${err && err.message}`;
+      }
+    }
+    const syncOk = !process.env.MOVIX_SMOKE_SYNC || (result && /^ok /.test(String(result.sync)));
     const adOk = !adBlocker.enabled
       || (result && result.adProbe === 'bloqué' && result.adPopup === 'neutralisé' && result.adPopupMode === 'auto');
     const titleOk = result && result.windowTitle === APP_NAME;
@@ -1356,7 +1376,7 @@ function bootstrap() {
       || (result && result.swiftflux && result.swiftflux.position === result.swiftflux.of
         && result.swiftflux.enabled === (config.swiftfluxSource !== 'off'));
     const ok = result && result.bridge && result.gm === 'function' && result.userscript
-      && result.probe && result.probe.status === 200 && adOk && titleOk && brandOk && vipOk && swiftfluxOk;
+      && result.probe && result.probe.status === 200 && adOk && titleOk && brandOk && vipOk && swiftfluxOk && syncOk;
     // Capture de la fenêtre pour vérification visuelle (desktop/smoke.png).
     try {
       const shot = await wc.capturePage();
