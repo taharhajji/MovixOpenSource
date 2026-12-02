@@ -813,7 +813,13 @@ function buildMediaRelay(relayPath, hosts) {
 `;
 }
 
-function buildLocalProfile(storagePrefix, accent) {
+function buildLocalProfile(storagePrefix, accent, webFlags) {
+  // Hors app de bureau (site web) : pas de pont natif pour lire les drapeaux sur
+  // le disque. Ils sont alors chargés comme de simples images depuis une
+  // adresse fixe (webFlags.baseUrl + '/<code>.svg'), pour les seuls codes listés.
+  const flags = webFlags && /^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9@._\/-]*)?$/.test(String(webFlags.baseUrl || '')) && Array.isArray(webFlags.codes)
+    ? { baseUrl: String(webFlags.baseUrl).replace(/\/+$/, ''), codes: webFlags.codes.filter((code) => /^(?:[a-z]{2}|gb-(?:eng|sct|wls|nir))$/.test(String(code))) }
+    : null;
   return `
   // --- Profil MEWFLIX (pseudo local) à la place de la connexion du site -------------
   // Le bouton « Connexion » du site (Discord, Google, phrase secrète, parrainage)
@@ -828,6 +834,10 @@ function buildLocalProfile(storagePrefix, accent) {
     var FLAG_CODE = /^(?:[a-z]{2}|gb-(?:eng|sct|wls|nir))$/;
     var flagCache = {};
     var allFlags = null;
+    var WEB_FLAGS = ${JSON.stringify(flags)};
+    function webFlagSrc(code) {
+      return WEB_FLAGS && FLAG_CODE.test(code) && WEB_FLAGS.codes.indexOf(code) !== -1 ? WEB_FLAGS.baseUrl + '/' + code + '.svg' : '';
+    }
     var CSS = [
       '[data-profile-trigger] { display: none !important; }',
       '#mewflix-profile { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 4px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: transparent; color: rgba(255,255,255,.88); font: 600 14px system-ui, sans-serif; cursor: pointer; flex-shrink: 0; }',
@@ -910,7 +920,11 @@ function buildLocalProfile(storagePrefix, accent) {
       if (!code) return Promise.resolve('');
       if (flagCache[code]) return Promise.resolve(flagCache[code]);
       var bridge = desktopBridge();
-      if (!bridge) return Promise.resolve('');
+      if (!bridge) {
+        var remote = webFlagSrc(code);
+        if (remote) flagCache[code] = remote;
+        return Promise.resolve(remote);
+      }
       return bridge.profileFlag(code).then(function(svg) {
         if (svg) flagCache[code] = flagSrc(svg);
         return flagCache[code] || '';
@@ -919,7 +933,13 @@ function buildLocalProfile(storagePrefix, accent) {
     function loadAllFlags() {
       if (allFlags) return Promise.resolve(allFlags);
       var bridge = desktopBridge();
-      if (!bridge) return Promise.resolve([]);
+      if (!bridge) {
+        allFlags = (WEB_FLAGS ? WEB_FLAGS.codes : []).map(function(code) {
+          flagCache[code] = webFlagSrc(code);
+          return { code: code, src: flagCache[code], name: flagName(code) };
+        }).sort(function(a, b) { return a.name.localeCompare(b.name, 'fr'); });
+        return Promise.resolve(allFlags);
+      }
       return bridge.profileFlags().then(function(list) {
         allFlags = (Array.isArray(list) ? list : []).filter(function(flag) {
           return flag && FLAG_CODE.test(String(flag.code));
@@ -1128,9 +1148,18 @@ function buildLocalProfile(storagePrefix, accent) {
       render(button);
       return button;
     }
+    // Front du dépôt (site web MEWFLIX) : le bouton de profil du site n'y porte pas
+    // encore l'attribut data-profile-trigger du site en ligne. On le retrouve par
+    // son avatar et on le marque, pour que le masquage et le placement s'appliquent.
+    function markLegacyTrigger() {
+      var avatar = document.querySelector('header img[alt="Profile"]');
+      var node = avatar && avatar.closest ? avatar.closest('div.cursor-pointer.relative.shrink-0') : null;
+      if (node) node.setAttribute('data-profile-trigger', '');
+      return node;
+    }
     function place() {
       addStyle();
-      var trigger = document.querySelector('[data-profile-trigger]');
+      var trigger = document.querySelector('[data-profile-trigger]') || markLegacyTrigger();
       if (!trigger || !trigger.parentNode) return;
       var mine = document.getElementById('mewflix-profile');
       if (mine && mine.previousElementSibling === trigger) return;
@@ -1222,6 +1251,7 @@ function buildHeroPromoBlock() {
  * @param {{path: string, hosts: string[]}|null} [options.mediaRelay]  relais /media du site web
  *   pour les hôtes HLS qui refusent l'Origin du site (null = aucun)
  * @param {boolean} [options.localProfile]  profil MEWFLIX (pseudo local) à la place de la connexion du site
+ * @param {{baseUrl: string, codes: string[]}|null} [options.profileFlags]  drapeaux du profil servis en images (site web, sans pont natif)
  * @param {boolean} [options.blockHeroPromos]  retire les diapos « publicité » du carrousel d'accueil
  * @param {{endpoint: string, deviceName?: string, describePlatform?: boolean}|null} [options.deviceSync]  suivi partagé entre appareils (device-sync.js)
  * @returns {string} code JS à exécuter dans la page avant ses scripts
@@ -1244,6 +1274,7 @@ function buildSiteTweaks({
   themeCss = '',
   blockHeroPromos = true,
   localProfile = false,
+  profileFlags = null,
   deviceSync = null,
   sandboxExemptHosts = ['challenges.cloudflare.com', 'youtube.com', 'youtube-nocookie.com', 'player.vimeo.com', 'accounts.google.com', 'discord.com'],
 } = {}) {
@@ -1259,7 +1290,7 @@ function buildSiteTweaks({
   if (hideSiteBranding) parts.push(buildHideBranding(brandIconUrl));
   if (navShortcut && navShortcut.href) parts.push(buildNavShortcut(navShortcut));
   if (hideCommunityLinks) parts.push(buildCommunityLinksHiding());
-  if (localProfile) parts.push(buildLocalProfile(storagePrefix, accent));
+  if (localProfile) parts.push(buildLocalProfile(storagePrefix, accent, profileFlags));
   if (deviceSync && deviceSync.endpoint) {
     parts.push(buildDeviceSync({ endpoint: deviceSync.endpoint, deviceName: deviceSync.deviceName, describePlatform: deviceSync.describePlatform === true, storagePrefix, appName, accent }));
   }
@@ -1280,4 +1311,4 @@ function buildSiteTweaks({
   return parts.join('');
 }
 
-module.exports = { buildSiteTweaks, DEFAULT_TOP_LEVEL_ORDER, EMBED_SOURCE_IDS };
+module.exports = { buildSiteTweaks, buildLocalProfile, DEFAULT_TOP_LEVEL_ORDER, EMBED_SOURCE_IDS };

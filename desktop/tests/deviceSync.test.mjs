@@ -336,3 +336,12 @@ test('code injecté : syntaxe valide, absent sans adresse de serveur, présent v
   assert.match(withSync, /https:\/\/sync\.example/);
   assert.doesNotThrow(() => new Function(withSync));
 });
+
+test('profil MEWFLIX sur le web : drapeaux servis en images, adresse et codes filtrés', () => {
+  const ok = buildSiteTweaks({ appName: 'MEWFLIX', localProfile: true, profileFlags: { baseUrl: 'https://cdn.example/flags/1x1/', codes: ['fr', 'gb-sct', 'FR', '../x', 'xyz'] } });
+  assert.match(ok, /var WEB_FLAGS = \{"baseUrl":"https:\/\/cdn\.example\/flags\/1x1","codes":\["fr","gb-sct"\]\};/);
+  assert.doesNotThrow(() => new Function(ok));
+  for (const bad of [null, { baseUrl: 'http://cdn.example', codes: ['fr'] }, { baseUrl: 'https://cdn.example/"onerror=', codes: ['fr'] }, { baseUrl: 'https://cdn.example', codes: 'fr' }]) {
+    assert.match(buildSiteTweaks({ appName: 'MEWFLIX', localProfile: true, profileFlags: bad }), /var WEB_FLAGS = null;/);
+  }
+});

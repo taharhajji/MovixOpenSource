@@ -26,6 +26,17 @@ const WEB = resolve(__dirname, '..');
 const ROOT = resolve(WEB, '..');
 const BRAND = require(join(ROOT, 'desktop', 'src', 'branding.js'));
 const SYNC_ENDPOINT = process.env.MEWFLIX_SYNC_URL ?? BRAND.SYNC_ENDPOINT;
+// Codes des drapeaux du profil : ceux du paquet flag-icons installé pour l'app de bureau.
+const PROFILE_FLAGS = (() => {
+  try {
+    const { listFlags } = require(join(ROOT, 'desktop', 'src', 'lib', 'flags.js'));
+    const { version } = require(join(ROOT, 'desktop', 'node_modules', 'flag-icons', 'package.json'));
+    return { baseUrl: `https://cdn.jsdelivr.net/npm/flag-icons@${version}/flags/1x1`, codes: listFlags().map((flag) => flag.code) };
+  } catch (_) {
+    console.warn('[web] drapeaux du profil absents : lancer `npm install` dans desktop/');
+    return null;
+  }
+})();
 const { buildSiteTweaks, EMBED_SOURCE_IDS } = require(join(ROOT, 'desktop', 'src', 'injection', 'site-tweaks.js'));
 const { SAFE_EXTERNAL_HOSTS } = require(join(ROOT, 'desktop', 'src', 'lib', 'navigationPolicy.js'));
 
@@ -206,6 +217,11 @@ const tweaks = buildSiteTweaks({
   // explicite (porte « pas de source sans publicité »), comme dans l'app de bureau.
   sandboxEmbeds: false,
   brandIconUrl: '/mewflix-icon-192.png',
+  // Profil MEWFLIX comme dans les apps (pseudo local, drapeau, « Mes appareils ») : les comptes du
+  // site ne fonctionnent pas sur ce domaine (Turnstile, OAuth). Drapeaux : images du paquet
+  // flag-icons (même version que l'app de bureau) servies par jsDelivr.
+  localProfile: true,
+  profileFlags: PROFILE_FLAGS,
   // Suivi partagé avec les apps (bouton « Mes appareils » sur Paramètres et Profil).
   deviceSync: SYNC_ENDPOINT ? { endpoint: SYNC_ENDPOINT, deviceName: 'Navigateur', describePlatform: true } : null,
 });
