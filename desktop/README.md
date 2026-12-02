@@ -64,8 +64,8 @@ groupe d'appareils a son espace. Tant qu'un appareil n'est relié à rien, aucun
 - Adresse du serveur : `SYNC_ENDPOINT` de `src/branding.js`, surchargeable par `MEWFLIX_SYNC_URL` (vide = fonction absente).
 - Vérification dans l'app réelle : `MOVIX_SMOKE=1 MOVIX_SMOKE_SYNC=1 npx electron .` crée un groupe sur le serveur,
   demande un code puis quitte le groupe.
-- Windows se construit par le workflow [`desktop-windows.yml`](../.github/workflows/desktop-windows.yml) au push du
-  tag `vX.Y.Z` : il attache l'installeur à la release (créée en brouillon avec les fichiers macOS et Linux) et la publie.
+- Publication : le workflow [`desktop-release.yml`](../.github/workflows/desktop-release.yml) se lance au push du
+  tag `vX.Y.Z`, construit Windows, macOS et Linux, puis crée la release avec les notes de `release/notes/<tag>.md`.
 
 ## macOS et iOS
 

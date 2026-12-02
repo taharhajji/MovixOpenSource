@@ -1,0 +1,128 @@
+name: Desktop release
+
+# Fabrique MEWFLIX (desktop/) pour Windows, macOS et Linux, puis crée la release
+# GitHub du tag avec tous les fichiers d'un coup : la mise à jour automatique ne
+# voit jamais une release incomplète. Déclenché par le push d'un tag vX.Y.Z
+# (la version de desktop/package.json doit être la même).
+# Notes de version : desktop/release/notes/<tag>.md.
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  windows:
+    name: Windows (installeur + portable)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Vérifier que la version de l'app est celle du tag
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::desktop/package.json est en ${version}, le tag est ${GITHUB_REF_NAME}"
+            exit 1
+          fi
+      - run: npm ci --no-audit --no-fund
+      - name: Tests
+        run: |
+          npm run sync:userscript
+          npm test
+      - name: Construire
+        run: npx electron-builder --win --x64 --publish never
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows
+          if-no-files-found: error
+          path: |
+            desktop/dist/MEWFLIX-Setup-*.exe
+            desktop/dist/MEWFLIX-Setup-*.exe.blockmap
+            desktop/dist/MEWFLIX-*-portable.exe
+            desktop/dist/latest.yml
+
+  unix:
+    name: macOS (zips) et Linux (.deb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run sync:userscript
+      - name: Linux (.deb x64 et arm64)
+        run: npx electron-builder --linux deb --x64 --arm64 --publish never -c.compression=normal
+      - name: macOS (.app arm64 et x64)
+        run: npx electron-builder --mac dir --arm64 --x64 --publish never
+      # Sceau ad hoc : sans lui, macOS déclare l'app téléchargée « endommagée ».
+      - name: Signature ad hoc des .app
+        run: |
+          curl -fsSL -o /tmp/rcodesign.tgz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz"
+          mkdir -p /tmp/rcodesign && tar -xzf /tmp/rcodesign.tgz -C /tmp/rcodesign --strip-components=1
+          for dir in mac-arm64 mac; do
+            /tmp/rcodesign/rcodesign sign "dist/${dir}/MEWFLIX.app"
+            test -f "dist/${dir}/MEWFLIX.app/Contents/_CodeSignature/CodeResources"
+          done
+      - name: Zips macOS et latest-mac.yml
+        run: |
+          mkdir -p dist-mac
+          python3 scripts/zip-mac.py "$PWD/dist-mac"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unix
+          if-no-files-found: error
+          path: |
+            desktop/dist/MEWFLIX-*-linux-*.deb
+            desktop/dist-mac/MEWFLIX-*-mac-*.zip
+            desktop/dist-mac/latest-mac.yml
+
+  release:
+    name: Créer la release
+    needs: [windows, unix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find out -type f | sort
+          notes="desktop/release/notes/${GITHUB_REF_NAME}.md"
+          [ -f "$notes" ] || { echo "MEWFLIX ${GITHUB_REF_NAME#v}" > /tmp/notes.md; notes=/tmp/notes.md; }
+          mapfile -t files < <(find out -type f)
+          gh release create "${GITHUB_REF_NAME}" "${files[@]}" \
+            --repo "${GITHUB_REPOSITORY}" --title "MEWFLIX ${GITHUB_REF_NAME#v}" --notes-file "$notes" --latest
