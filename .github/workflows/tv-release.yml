@@ -34,19 +34,40 @@ jobs:
 
       - name: Vérifier l'APK (présence, signature, version)
         run: |
+          set -euo pipefail
           version="${GITHUB_REF_NAME#tv-v}"
           apk="android-tv/release/MEWFLIX-TV-${version}.apk"
           [ -f "$apk" ] || { echo "::error::APK absent du dépôt : $apk"; exit 1; }
-          tools="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
-          cert="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          sha256sum "$apk"
+
+          # Certificat de signature, lu avec le JDK seul (présent sur toutes les
+          # machines) : ne dépend pas de la version du kit Android installée.
+          cert="$(keytool -printcert -jarfile "$apk" | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)"
+          echo "certificat : ${cert:-illisible}"
           if [ "$cert" != "$EXPECTED_CERT" ]; then
-            echo "::error::signature inattendue ($cert) : cet APK ne s'installerait pas par-dessus les versions publiées"
+            echo "::error::signature inattendue (${cert:-illisible}) : cet APK ne s'installerait pas par-dessus les versions publiées"
             exit 1
           fi
-          badging="$("$tools/aapt2" dump badging "$apk" | head -1)"
-          echo "$badging"
-          echo "$badging" | grep -q "name='com.mewflix.tv'" || { echo "::error::mauvais paquet"; exit 1; }
-          echo "$badging" | grep -q "versionName='${version}'" || { echo "::error::l'APK n'est pas en version ${version}"; exit 1; }
+          # Sortie capturée en entier avant d'être lue : pas de tube fermé en cours de route (pipefail).
+          verified="$(jarsigner -verify "$apk" 2>&1 || true)"
+          case "$verified" in *"jar verified"*) ;; *) echo "$verified" | tail -5; echo "::error::archive modifiée après signature"; exit 1 ;; esac
+
+          # Contrôles du kit Android quand il est là : signature complète (v2) et version.
+          tools=""
+          for dir in $(ls -d "${ANDROID_HOME:-/nonexistent}"/build-tools/* 2>/dev/null | sort -Vr); do
+            if [ -x "$dir/apksigner" ] && [ -x "$dir/aapt2" ]; then tools="$dir"; break; fi
+          done
+          if [ -n "$tools" ]; then
+            echo "kit Android : $tools"
+            "$tools/apksigner" verify "$apk" > /tmp/apksigner.log 2>&1 || { cat /tmp/apksigner.log; echo "::error::apksigner refuse l'APK"; exit 1; }
+            badging="$("$tools/aapt2" dump badging "$apk")"
+            badging="${badging%%$'\n'*}"
+            echo "$badging"
+            case "$badging" in *"name='com.mewflix.tv'"*) ;; *) echo "::error::mauvais paquet"; exit 1 ;; esac
+            case "$badging" in *"versionName='${version}'"*) ;; *) echo "::error::l'APK n'est pas en version ${version}"; exit 1 ;; esac
+          else
+            echo "::warning::kit Android absent : version de l'APK non contrôlée (signature vérifiée avec le JDK)"
+          fi
           echo "APK=$apk" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
